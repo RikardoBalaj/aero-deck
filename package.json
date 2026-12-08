@@ -1,0 +1,26 @@
+{
+    "name":  "aero-deck",
+    "version":  "1.0.0",
+    "description":  "Frutiger Aero dashboard for Claude Code: usage, sessions and approvals on a second monitor",
+    "main":  "main.js",
+    "scripts":  {
+                    "start":  "electron ."
+                },
+    "keywords":  [
+                     "claude-code",
+                     "dashboard",
+                     "frutiger-aero",
+                     "electron"
+                 ],
+    "author":  "RikardoBalaj",
+    "license":  "MIT",
+    "type":  "commonjs",
+    "devDependencies":  {
+                            "electron":  "^45.6.1"
+                        },
+    "productName":  "Aero Deck",
+    "repository":  {
+                       "type":  "git",
+                       "url":  "https://github.com/RikardoBalaj/aero-deck.git"
+                   }
+}

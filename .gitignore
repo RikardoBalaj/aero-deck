@@ -1,0 +1,6 @@
+node_modules/
+# Random key the app writes on every launch, shared only with the local hook
+hook/secret.txt
+*.log
+.DS_Store
+Thumbs.db

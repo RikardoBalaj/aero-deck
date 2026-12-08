@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Aero Deck</title>
+<link rel="stylesheet" href="aero.css">
+</head>
+<body>
+<div class="window" id="window">
+  <canvas id="wallpaper"></canvas>
+  <div class="dither"></div>
+
+  <header class="titlebar">
+    <canvas id="logo" width="22" height="22"></canvas>
+    <div class="title">Aero Deck <span class="sub">Claude Control Center</span></div>
+    <div class="clock" id="clock">--:--</div>
+    <div class="caption">
+      <button class="cap snap" id="btn-snap" title="Re-snap windows">&#9638;</button>
+      <button class="cap min" id="btn-min" title="Minimize">&#8211;</button>
+      <button class="cap close" id="btn-close" title="Hide to tray">&#10005;</button>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="row top">
+      <div class="glass panel usage">
+        <h2>Plan usage <span class="tag" id="usage-tag"></span></h2>
+        <div class="orbs" id="orbs"></div>
+      </div>
+      <div class="glass panel today">
+        <h2>Today <span class="tag" id="today-tag"></span></h2>
+        <div class="metrics">
+          <div class="metric"><b id="m-prompts">0</b><span>prompts</span></div>
+          <div class="metric"><b id="m-replies">0</b><span>replies</span></div>
+          <div class="metric"><b id="m-tokens">0</b><span>tokens out</span></div>
+          <div class="metric"><b id="m-sessions">0</b><span>sessions</span></div>
+        </div>
+        <canvas id="spark" width="440" height="46"></canvas>
+        <div class="tools" id="tools"></div>
+      </div>
+    </section>
+
+    <section class="glass panel approvals" id="approvals" hidden>
+      <h2><span class="pulse-dot"></span>Needs your approval</h2>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section class="glass panel sessions">
+      <h2>Sessions <span class="tag" id="sess-tag"></span>
+        <button class="gel blue small" id="btn-open">Open Claude</button>
+      </h2>
+      <div class="list" id="sessions"></div>
+    </section>
+  </main>
+</div>
+<script src="wallpaper.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
