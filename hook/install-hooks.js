@@ -8,7 +8,21 @@ const os = require('os');
 const path = require('path');
 
 const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
-const hookScript = path.join(__dirname, 'permission.js');
+// Run from inside the Claude desktop app (an MSIX package), AppData\Local is a private view that other programs
+// can't see. Use the real folder under Packages\<app>\LocalCache so hooks also work for claude in a normal terminal.
+function realDir(dir) {
+  const local = process.env.LOCALAPPDATA, pkgs = local && path.join(local, 'Packages');
+  if (!local || !dir.toLowerCase().startsWith(local.toLowerCase() + path.sep) || dir.toLowerCase().startsWith(pkgs.toLowerCase())) return dir;
+  const rel = path.relative(local, dir);
+  try {
+    for (const p of fs.readdirSync(pkgs)) {
+      const cand = path.join(pkgs, p, 'LocalCache', 'Local', rel);
+      if (fs.existsSync(cand)) return cand;
+    }
+  } catch {}
+  return dir;
+}
+const hookScript = path.join(realDir(__dirname), 'permission.js');
 const cmd = kind => `node "${hookScript}" ${kind}`;
 const remove = process.argv.includes('--remove');
 
@@ -18,7 +32,7 @@ const backup = `${settingsPath}.before-aero-deck-${Date.now()}`;
 fs.writeFileSync(backup, raw);
 
 settings.hooks = settings.hooks || {};
-const isOurs = entry => (entry.hooks || []).some(h => typeof h.command === 'string' && h.command.includes(hookScript));
+const isOurs = entry => (entry.hooks || []).some(h => typeof h.command === 'string' && /aero-deck[\\/]+hook[\\/]+permission\.js/i.test(h.command));
 for (const ev of ['PermissionRequest', 'PreToolUse', 'Notification']) {
   settings.hooks[ev] = (settings.hooks[ev] || []).filter(e => !isOurs(e));
   if (!settings.hooks[ev].length) delete settings.hooks[ev];

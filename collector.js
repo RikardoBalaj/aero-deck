@@ -191,11 +191,65 @@ function statsSnapshot() {
 }
 
 // ---------- plan usage (5-hour / weekly) ----------
-function readToken() {
-  try { return JSON.parse(fs.readFileSync(CRED, 'utf8')).claudeAiOauth?.accessToken || null; } catch { return null; }
+// The CLI's sign-in lasts weeks, but its access token only lasts hours and only the CLI renews it.
+// When it has run out, Aero Deck renews it the same way the CLI does: the refresh token goes only to
+// Anthropic's token endpoint and the new tokens are written back to ~/.claude/.credentials.json.
+// Nothing is logged or sent anywhere else.
+const TOKEN_HOST = 'platform.claude.com';
+const CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e';
+let refreshing = null;
+
+function readCreds() {
+  try { return JSON.parse(fs.readFileSync(CRED, 'utf8')); } catch { return null; }
+}
+function readToken() { return readCreds()?.claudeAiOauth?.accessToken || null; }
+function tokenExpired() {
+  const exp = readCreds()?.claudeAiOauth?.expiresAt;
+  return typeof exp === 'number' && exp - Date.now() < 60000;
 }
 
-function fetchUsage() {
+function refreshToken() {
+  if (refreshing) return refreshing;
+  refreshing = new Promise(resolve => {
+    const creds = readCreds();               // re-read right before, in case the CLI just renewed it
+    const o = creds?.claudeAiOauth;
+    if (!o?.refreshToken) return resolve(false);
+    if (o.expiresAt - Date.now() > 60000) return resolve(true);
+    const body = JSON.stringify({ grant_type: 'refresh_token', refresh_token: o.refreshToken, client_id: CLIENT_ID });
+    const req = https.request({
+      host: TOKEN_HOST, path: '/v1/oauth/token', method: 'POST', timeout: 15000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'User-Agent': 'aero-deck' }
+    }, res => {
+      let t = ''; res.on('data', c => (t += c));
+      res.on('end', () => {
+        if (res.statusCode !== 200) return resolve(!tokenExpired()); // rejected: leave the file alone
+        try {
+          const d = JSON.parse(t);
+          if (!d.access_token) return resolve(false);
+          const now = readCreds() || creds;  // keep every other field (MCP sign-ins etc.)
+          now.claudeAiOauth = {
+            ...now.claudeAiOauth,
+            accessToken: d.access_token,
+            refreshToken: d.refresh_token || now.claudeAiOauth.refreshToken,
+            expiresAt: Date.now() + (Number(d.expires_in) || 3600) * 1000
+          };
+          if (d.scope) now.claudeAiOauth.scopes = String(d.scope).split(' ');
+          const tmp = CRED + '.aero-tmp';
+          fs.writeFileSync(tmp, JSON.stringify(now), { mode: 0o600 });
+          fs.renameSync(tmp, CRED);
+          resolve(true);
+        } catch { resolve(false); }
+      });
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => req.destroy());
+    req.end(body);
+  }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function fetchUsage(retried) {
+  if (tokenExpired()) await refreshToken();
   const token = readToken();
   if (!token) { usage = { status: 'signin', at: Date.now() }; return; }
   const req = https.request({
@@ -204,11 +258,14 @@ function fetchUsage() {
   }, res => {
     let t = ''; res.on('data', c => (t += c));
     res.on('end', () => {
-      if (res.statusCode === 401 || res.statusCode === 403) { usage = { status: 'signin', at: Date.now() }; return; }
+      if (res.statusCode === 401 || res.statusCode === 403) {
+        if (!retried) return refreshToken().then(ok => ok ? fetchUsage(true) : (usage = { status: 'signin', at: Date.now() }));
+        usage = { status: 'signin', at: Date.now() }; return;
+      }
       if (res.statusCode !== 200) { usage = { ...usage, status: usage.windows ? 'stale' : 'error', at: Date.now() }; return; }
       try {
         const d = JSON.parse(t); const windows = [];
-        const label = { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly Â· Opus', seven_day_sonnet: 'Weekly Â· Sonnet' };
+        const label = { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly · Opus', seven_day_sonnet: 'Weekly · Sonnet' };
         for (const [k, v] of Object.entries(d)) {
           if (v && typeof v === 'object' && typeof v.utilization === 'number')
             windows.push({ key: k, label: label[k] || k.replace(/_/g, ' '), used: v.utilization, resetsAt: v.resets_at });
@@ -230,7 +287,7 @@ function tick() {
 
 function start(cb) {
   emit = cb;
-  fetchUsage(); setInterval(fetchUsage, 60000);
+  fetchUsage(); setInterval(() => fetchUsage(), 60000);
   tick(); setInterval(tick, 2000);
   try { fs.watch(SESS_DIR, () => setTimeout(tick, 150)); } catch {}
 }

@@ -86,7 +86,7 @@ function renderUsage(u) {
     $('usage-tag').textContent = u.status === 'signin' ? '· sign-in needed' : '· unavailable';
     if (!box.querySelector('.signin')) {
       box.innerHTML = `<div class="orb-wrap signin"><div class="orb"><canvas width="112" height="112"></canvas></div>
-        <div class="orb-note">To show % left, the Claude CLI needs a fresh sign-in.<br>Open a terminal, run <code>claude</code> and type <code>/login</code>.<br><br>
+        <div class="orb-note">Aero Deck renews the Claude CLI sign-in by itself, but this one has fully run out (or you're offline).<br>Open a terminal, run <code>claude</code> and type <code>/login</code> once.<br><br>
         <button class="gel blue small" id="btn-signin">Open terminal</button></div></div>`;
       drawOrb(box.querySelector('canvas'), 0, 0, true);
       $('btn-signin').onclick = () => window.deck.signin();

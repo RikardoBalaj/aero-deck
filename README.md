@@ -58,7 +58,9 @@ Add `-Remove` to delete the shortcuts.
 ## Privacy and safety
 
 - **Everything stays on your computer.** The app reads Claude Code's local files in `~/.claude` (session list and transcripts) to draw the dashboard.
-- **Usage %**: it reads the Claude Code sign-in token from `~/.claude/.credentials.json` and sends it only to `api.anthropic.com` to fetch your usage. The token is never saved, logged or sent anywhere else. This uses the same unofficial endpoint Claude Code uses, so it may change. If it says "needs a fresh sign-in", run `claude` and type `/login`.
+- **Usage %**: it reads the Claude Code sign-in token from `~/.claude/.credentials.json` and sends it only to `api.anthropic.com` to fetch your usage. The token is never saved, logged or sent anywhere else. This uses the same unofficial endpoint Claude Code uses, so it may change. When that short-lived token runs out, Aero Deck renews it the way the CLI does: the refresh token goes only to Anthropic's token endpoint (`platform.claude.com`) and the new tokens are written back to the same file. You only need `claude` → `/login` again when the sign-in itself expires (every few weeks).
+
+**Desktop app note:** the Claude desktop app keeps its own private view of `AppData\Local`. If you install Aero Deck from inside it, the shortcut and hook installers detect this and use the real folder under `AppData\Local\Packages\Claude_…\LocalCache`, so the shortcuts and hooks work outside the app too.
 - **Approvals**: the hook talks to the app over `127.0.0.1` only, using a random key the app creates on each launch (`hook/secret.txt`, never committed). The app only sends a decision after you click a button; nothing on the network can approve for you.
 
 ## Files
