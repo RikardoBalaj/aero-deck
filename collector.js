@@ -248,6 +248,11 @@ function refreshToken() {
   return refreshing;
 }
 
+// Last good numbers, so a restart shows them straight away instead of waiting on the endpoint.
+const USAGE_CACHE = path.join(os.tmpdir(), 'aero-deck-usage.json');
+let backoff = 0;
+try { const c = JSON.parse(fs.readFileSync(USAGE_CACHE, 'utf8')); if (c.windows) usage = { ...c, status: 'stale' }; } catch {}
+
 async function fetchUsage(retried) {
   if (tokenExpired()) await refreshToken();
   const token = readToken();
@@ -262,6 +267,11 @@ async function fetchUsage(retried) {
         if (!retried) return refreshToken().then(ok => ok ? fetchUsage(true) : (usage = { status: 'signin', at: Date.now() }));
         usage = { status: 'signin', at: Date.now() }; return;
       }
+      if (res.statusCode === 429) {   // the usage endpoint is rate-limited: keep the last numbers and back off
+        backoff = Math.min(backoff ? backoff * 2 : 4 * 60000, 30 * 60000);
+        usage = { ...usage, status: usage.windows ? 'stale' : 'busy', at: Date.now(), retryAt: Date.now() + backoff };
+        return;
+      }
       if (res.statusCode !== 200) { usage = { ...usage, status: usage.windows ? 'stale' : 'error', at: Date.now() }; return; }
       try {
         const d = JSON.parse(t); const windows = [];
@@ -271,6 +281,8 @@ async function fetchUsage(retried) {
             windows.push({ key: k, label: label[k] || k.replace(/_/g, ' '), used: v.utilization, resetsAt: v.resets_at });
         }
         usage = { status: 'ok', windows, at: Date.now() };
+        backoff = 0;
+        try { fs.writeFileSync(USAGE_CACHE, JSON.stringify(usage)); } catch {}
       } catch { usage = { status: 'error', at: Date.now() }; }
     });
   });
@@ -287,7 +299,9 @@ function tick() {
 
 function start(cb) {
   emit = cb;
-  fetchUsage(); setInterval(() => fetchUsage(), 60000);
+  // Poll every 3 minutes; after a rate limit wait longer (4 -> 8 -> 16 -> 30 min).
+  const loop = () => Promise.resolve(fetchUsage()).catch(() => {}).finally(() => setTimeout(loop, backoff || 3 * 60000));
+  loop();
   tick(); setInterval(tick, 2000);
   try { fs.watch(SESS_DIR, () => setTimeout(tick, 150)); } catch {}
 }

@@ -82,17 +82,25 @@ let orbData = [];
 function renderUsage(u) {
   const box = $('orbs');
   if (!u || u.status === 'loading') { box.innerHTML = '<div class="orb-note">Checking your plan usage…</div>'; orbData = []; $('usage-tag').textContent = ''; return; }
-  if (u.status === 'signin' || (!u.windows && u.status !== 'ok')) {
-    $('usage-tag').textContent = u.status === 'signin' ? '· sign-in needed' : '· unavailable';
-    if (!box.querySelector('.signin')) {
-      box.innerHTML = `<div class="orb-wrap signin"><div class="orb"><canvas width="112" height="112"></canvas></div>
-        <div class="orb-note">Aero Deck renews the Claude CLI sign-in by itself, but this one has fully run out (or you're offline).<br>Open a terminal, run <code>claude</code> and type <code>/login</code> once.<br><br>
-        <button class="gel blue small" id="btn-signin">Open terminal</button></div></div>`;
+  if (!u.windows || u.status === 'signin') {
+    const signin = u.status === 'signin';
+    const mins = u.retryAt ? Math.max(1, Math.round((u.retryAt - Date.now()) / 60000)) : 3;
+    $('usage-tag').textContent = signin ? '· sign-in needed' : '· waiting';
+    const kind = signin ? 'signin' : 'busy:' + mins;
+    if (box.dataset.kind !== kind) {
+      box.dataset.kind = kind; box.dataset.sig = '';
+      box.innerHTML = signin
+        ? `<div class="orb-wrap signin"><div class="orb"><canvas width="112" height="112"></canvas></div>
+        <div class="orb-note">Aero Deck renews the Claude CLI sign-in by itself, but this one has fully run out.<br>Open a terminal, run <code>claude</code> and type <code>/login</code> once.<br><br>
+        <button class="gel blue small" id="btn-signin">Open terminal</button></div></div>`
+        : `<div class="orb-wrap signin"><div class="orb"><canvas width="112" height="112"></canvas></div>
+        <div class="orb-note">You're signed in. Anthropic's usage service is busy right now,<br>so Aero Deck will try again in about ${mins} min.</div></div>`;
       drawOrb(box.querySelector('canvas'), 0, 0, true);
-      $('btn-signin').onclick = () => window.deck.signin();
+      if (signin) $('btn-signin').onclick = () => window.deck.signin();
     }
     orbData = []; return;
   }
+  box.dataset.kind = '';
   $('usage-tag').textContent = u.status === 'stale' ? '· last known' : '· live';
   const ws = u.windows.filter(w => ['five_hour', 'seven_day'].includes(w.key));
   const list = ws.length ? ws : u.windows.slice(0, 2);
