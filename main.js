@@ -89,8 +89,10 @@ ipcMain.on('open-session', (_e, hostId) => {
   else shell.openExternal('claude://').catch(() => {});
 });
 ipcMain.on('signin', () => {
-  // Opens a terminal running the Claude CLI so the user can type /login themselves.
-  require('child_process').spawn('cmd.exe', ['/c', 'start', '"Claude sign-in"', 'cmd.exe', '/k', 'claude'], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  // Opens a terminal running the Claude CLI's own sign-in; the user approves it in their browser.
+  // Verbatim, or Node escapes the quotes and `start` takes the window title for a program name.
+  require('child_process').spawn('cmd.exe', ['/d /s /c "start "Claude sign-in" cmd.exe /k claude auth login"'],
+    { cwd: require('os').homedir(), detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
 });
 ipcMain.handle('decide', (_e, id, action, payload) => approvals.decide(id, action, payload));
 

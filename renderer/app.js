@@ -91,8 +91,8 @@ function renderUsage(u) {
       box.dataset.kind = kind; box.dataset.sig = '';
       box.innerHTML = signin
         ? `<div class="orb-wrap signin"><div class="orb"><canvas width="112" height="112"></canvas></div>
-        <div class="orb-note">Aero Deck renews the Claude CLI sign-in by itself, but this one has fully run out.<br>Open a terminal, run <code>claude</code> and type <code>/login</code> once.<br><br>
-        <button class="gel blue small" id="btn-signin">Open terminal</button></div></div>`
+        <div class="orb-note">Aero Deck renews the Claude CLI sign-in by itself, but this one has fully run out.<br>Click below, then approve the sign-in in your browser.<br><br>
+        <button class="gel blue small" id="btn-signin">Sign in</button></div></div>`
         : `<div class="orb-wrap signin"><div class="orb"><canvas width="112" height="112"></canvas></div>
         <div class="orb-note">${disk ? "Your C: drive is full, so the renewed sign-in can't be saved.<br>Free some space and this fixes itself within 3 minutes."
           : `Couldn't get your usage just now.<br>Aero Deck will try again in about ${mins} min.`}</div></div>`;
