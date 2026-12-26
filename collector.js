@@ -191,61 +191,11 @@ function statsSnapshot() {
 }
 
 // ---------- plan usage (5-hour / weekly) ----------
-// The CLI's sign-in lasts weeks, but its access token only lasts hours and only the CLI renews it.
-// When it has run out, Aero Deck renews it the same way the CLI does: the refresh token goes only to
-// Anthropic's token endpoint and the new tokens are written back to ~/.claude/.credentials.json.
-// Nothing is logged or sent anywhere else.
-const TOKEN_HOST = 'platform.claude.com';
-const CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e';
-let refreshing = null;
-
-function readCreds() {
-  try { return JSON.parse(fs.readFileSync(CRED, 'utf8')); } catch { return null; }
-}
-function readToken() { return readCreds()?.claudeAiOauth?.accessToken || null; }
-function tokenExpired() {
-  const exp = readCreds()?.claudeAiOauth?.expiresAt;
-  return typeof exp === 'number' && exp - Date.now() < 60000;
-}
-
-function refreshToken() {
-  if (refreshing) return refreshing;
-  refreshing = new Promise(resolve => {
-    const creds = readCreds();               // re-read right before, in case the CLI just renewed it
-    const o = creds?.claudeAiOauth;
-    if (!o?.refreshToken) return resolve(false);
-    if (o.expiresAt - Date.now() > 60000) return resolve(true);
-    const body = JSON.stringify({ grant_type: 'refresh_token', refresh_token: o.refreshToken, client_id: CLIENT_ID });
-    const req = https.request({
-      host: TOKEN_HOST, path: '/v1/oauth/token', method: 'POST', timeout: 15000,
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'User-Agent': 'aero-deck' }
-    }, res => {
-      let t = ''; res.on('data', c => (t += c));
-      res.on('end', () => {
-        if (res.statusCode !== 200) return resolve(!tokenExpired()); // rejected: leave the file alone
-        try {
-          const d = JSON.parse(t);
-          if (!d.access_token) return resolve(false);
-          const now = readCreds() || creds;  // keep every other field (MCP sign-ins etc.)
-          now.claudeAiOauth = {
-            ...now.claudeAiOauth,
-            accessToken: d.access_token,
-            refreshToken: d.refresh_token || now.claudeAiOauth.refreshToken,
-            expiresAt: Date.now() + (Number(d.expires_in) || 3600) * 1000
-          };
-          if (d.scope) now.claudeAiOauth.scopes = String(d.scope).split(' ');
-          const tmp = CRED + '.aero-tmp';
-          fs.writeFileSync(tmp, JSON.stringify(now), { mode: 0o600 });
-          fs.renameSync(tmp, CRED);
-          resolve(true);
-        } catch { resolve(false); }
-      });
-    });
-    req.on('error', () => resolve(false));
-    req.on('timeout', () => req.destroy());
-    req.end(body);
-  }).finally(() => { refreshing = null; });
-  return refreshing;
+// The CLI's sign-in lasts weeks, but its access token only lasts hours and only the CLI renews it. token.js does it here.
+const token = require('./token')(CRED);
+const RENEW_PROBLEM = { signin: 'signin', disk: 'disk', retry: 'error' };
+function usageProblem(status) {
+  usage = { ...usage, status: usage.windows && status === 'error' ? 'stale' : status, at: Date.now(), retryAt: null };
 }
 
 // Last good numbers, so a restart shows them straight away instead of waiting on the endpoint.
@@ -254,18 +204,21 @@ let backoff = 0;
 try { const c = JSON.parse(fs.readFileSync(USAGE_CACHE, 'utf8')); if (c.windows) usage = { ...c, status: 'stale' }; } catch {}
 
 async function fetchUsage(retried) {
-  if (tokenExpired()) await refreshToken();
-  const token = readToken();
-  if (!token) { usage = { status: 'signin', at: Date.now() }; return; }
+  if (token.expired()) {
+    const r = await token.renew();
+    if (r !== 'ok') return usageProblem(RENEW_PROBLEM[r]);
+  }
+  const access = token.get();
+  if (!access) return usageProblem('signin');
   const req = https.request({
     host: 'api.anthropic.com', path: '/api/oauth/usage', method: 'GET', timeout: 15000,
-    headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'aero-deck' }
+    headers: { Authorization: `Bearer ${access}`, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'aero-deck' }
   }, res => {
     let t = ''; res.on('data', c => (t += c));
     res.on('end', () => {
       if (res.statusCode === 401 || res.statusCode === 403) {
-        if (!retried) return refreshToken().then(ok => ok ? fetchUsage(true) : (usage = { status: 'signin', at: Date.now() }));
-        usage = { status: 'signin', at: Date.now() }; return;
+        if (retried) return usageProblem('signin');
+        return token.renew(access).then(r => r === 'ok' ? fetchUsage(true) : usageProblem(RENEW_PROBLEM[r]));
       }
       if (res.statusCode === 429) {   // the usage endpoint is rate-limited: keep the last numbers and back off
         backoff = Math.min(backoff ? backoff * 2 : 4 * 60000, 30 * 60000);
